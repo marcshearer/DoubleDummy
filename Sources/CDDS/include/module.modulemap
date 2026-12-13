@@ -1,0 +1,4 @@
+module CDDS {
+    header "DDSUmbrella.h"
+    export *
+}
