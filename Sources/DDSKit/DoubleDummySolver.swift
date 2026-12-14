@@ -12,26 +12,26 @@ import Foundation
 import CDDS
 
 public actor DoubleDummySolver {
-    private var isInitialized = false
+    private var isInitialised = false
     private let maxMemoryMB: Int32
     private let maxThreads: Int32
 
-    /// Initializes the solver with safe defaults for iOS and Mac Catalyst (160 MB RAM, 2 threads).
+    /// Initialises the solver with safe defaults for iOS and Mac Catalyst (160 MB RAM, 2 threads).
     public init(maxMemoryMB: Int32 = 160, maxThreads: Int32 = 2) {
         self.maxMemoryMB = maxMemoryMB
         self.maxThreads = maxThreads
     }
 
-    private func ensureInitialized() {
-        if !isInitialized {
+    private func ensureInitialised() {
+        if !isInitialised {
             SetResources(maxMemoryMB, maxThreads)
-            isInitialized = true
+            isInitialised = true
         }
     }
 
     // MARK: - 1. Double Dummy Table (CalcDDtablePBN)
     public func solveTable(pbnDeal: String) throws -> DoubleDummyTable {
-        ensureInitialized()
+        ensureInitialised()
 
         var tableDeal = ddTableDealPBN()
         var results = ddTableResults()
@@ -60,7 +60,7 @@ public actor DoubleDummySolver {
         from table: DoubleDummyTable,
         vulnerability: DDSVulnerability
     ) throws -> ParResult {
-        ensureInitialized()
+        ensureInitialised()
 
         var cTable = ddTableResults()
         withUnsafeMutableBytes(of: &cTable.resTable) { rawBuffer in
@@ -114,7 +114,7 @@ public actor DoubleDummySolver {
         guard currentTrick.count <= 3 else {
             throw DDSError.invalidTrickCount
         }
-        ensureInitialized()
+        ensureInitialised()
 
         var deal = dealPBN()
         deal.trump = trump.rawValue
