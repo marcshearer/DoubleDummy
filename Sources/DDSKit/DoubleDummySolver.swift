@@ -29,8 +29,9 @@ public actor DoubleDummySolver {
         }
     }
 
-    // MARK: - 1. Double Dummy Table (CalcDDtablePBN)
-    public func solveTable(pbnDeal: String) throws -> DoubleDummyTable {
+    // MARK: - Double Dummy Table (CalcDDtablePBN)
+    
+    public func solveTable(pbnDeal: String) throws -> DDSTable {
         ensureInitialised()
 
         var tableDeal = ddTableDealPBN()
@@ -51,13 +52,14 @@ public actor DoubleDummySolver {
             }
         }
 
-        return DoubleDummyTable(tricks: grid)
+        return DDSTable(tricks: grid)
     }
 
-    // MARK: - 2. On-Demand Par Calculation (Par)
+    // MARK: - On-Demand Par Calculation (Par)
     /// Computes Par from an already-solved DoubleDummyTable without re-solving the deal.
+    ///
     public func calculatePar(
-        from table: DoubleDummyTable,
+        from table: DDSTable,
         vulnerability: DDSVulnerability
     ) throws -> ParResult {
         ensureInitialised()
@@ -87,16 +89,17 @@ public actor DoubleDummySolver {
     }
 
     /// Solves the 20-contract table and computes Par in one call.
+    ///
     public func solveAndCalculatePar(
         pbnDeal: String,
         vulnerability: DDSVulnerability
-    ) throws -> (table: DoubleDummyTable, par: ParResult) {
+    ) throws -> (table: DDSTable, par: ParResult) {
         let table = try solveTable(pbnDeal: pbnDeal)
         let par = try calculatePar(from: table, vulnerability: vulnerability)
         return (table, par)
     }
 
-    // MARK: - 3. Single-Board Card Play Analysis (SolveBoardPBN)
+    // MARK: - Single-Board Card Play Analysis (SolveBoardPBN)
     /// Evaluates legal plays from the current position.
     /// - Parameters:
     ///   - remainingPBN: PBN string containing only cards *not yet played* (exclude cards in `currentTrick`).
@@ -104,6 +107,7 @@ public actor DoubleDummySolver {
     ///   - trickLeader: Seat that led the current trick.
     ///   - currentTrick: 0 to 3 cards already played to the current trick.
     ///   - returnAllCards: `true` evaluates all legal plays; `false` returns only optimal plays.
+    ///
     public func solveBoard(
         remainingPBN: String,
         trump: DDSStrain,

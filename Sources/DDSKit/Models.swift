@@ -69,7 +69,7 @@ public struct ParResult: Sendable {
     public let contractsEW: String
 }
 
-public struct DoubleDummyTable: Sendable {
+public struct DDSTable: Sendable {
     /// Makeable tricks indexed by `[strain][seat]`
     public let tricks: [[Int]]
 }
