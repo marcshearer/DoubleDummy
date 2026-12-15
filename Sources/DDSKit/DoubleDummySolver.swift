@@ -153,11 +153,12 @@ public actor DoubleDummySolver {
         return (0..<cardCount).compactMap { i in
             let suitVal = tupleElement(future.suit, at: i)
             guard let suit = DDSStrain(rawValue: suitVal) else { return nil }
+            let score = Int(tupleElement(future.score, at: i))
             return CardPlayResult(
                 suit: suit,
                 rank: tupleElement(future.rank, at: i),
                 equalsMask: tupleElement(future.equals, at: i),
-                score: Int(tupleElement(future.score, at: i))
+                score: score == -2 ? 0 : score // denotes there was no real choice
             )
         }
     }
