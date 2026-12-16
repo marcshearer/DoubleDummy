@@ -12,19 +12,21 @@ import Foundation
 import CDDS
 
 public actor DoubleDummySolver {
+    public static let shared = DoubleDummySolver()
     private var isInitialised = false
+    
     private let maxMemoryMB: Int32
     private let maxThreads: Int32
 
     /// Initialises the solver with safe defaults for iOS and Mac Catalyst (160 MB RAM, 2 threads).
     public init(maxMemoryMB: Int32 = 160, maxThreads: Int32 = 2) {
-        self.maxMemoryMB = maxMemoryMB
-        self.maxThreads = maxThreads
+        self.maxMemoryMB = max(maxMemoryMB, 160)
+        self.maxThreads = max(maxThreads, 1)
     }
 
     private func ensureInitialised() {
         if !isInitialised {
-            SetResources(maxMemoryMB, maxThreads)
+            SetResources(max(maxMemoryMB, 160), max(maxThreads, 1))
             isInitialised = true
         }
     }
@@ -144,7 +146,7 @@ public actor DoubleDummySolver {
 
         var future = futureTricks()
         let solutionsMode: Int32 = returnAllCards ? 3 : 2
-        let status = SolveBoardPBN(deal, -1, solutionsMode, 0, &future, 0)
+        let status = SolveBoardPBN(deal, -1, solutionsMode, 1, &future, 0)
         guard status == RETURN_NO_FAULT else {
             throw DDSError.solverFailed(code: status)
         }
@@ -158,7 +160,7 @@ public actor DoubleDummySolver {
                 suit: suit,
                 rank: tupleElement(future.rank, at: i),
                 equalsMask: tupleElement(future.equals, at: i),
-                score: score == -2 ? 0 : score // denotes there was no real choice
+                score: score
             )
         }
     }
