@@ -22,6 +22,8 @@
 #include "Scheduler.h"
 #include "ThreadMgr.h"
 
+extern "C" int sysctlbyname(const char *, void *, size_t *, void *, size_t);
+
 extern Scheduler scheduler;
 extern Memory memory;
 extern ThreadMgr threadMgr;
@@ -200,25 +202,23 @@ void System::GetHardware(
 #endif
 
 #ifdef __APPLE__
-  // The code for Mac OS X was suggested by Matthew Kidd.
+  unsigned long long memsize = 0;
+  size_t len = sizeof(memsize);
+  if (sysctlbyname("hw.memsize", &memsize, &len, NULL, 0) == 0)
+  {
+    kilobytesFree = static_cast<long long>(memsize / 1024);
+  }
+  else
+  {
+    kilobytesFree = 512 * 1024;
+  }
 
-  // This is physical memory, rather than "free" memory as below 
-  // for Linux.  Always leave 0.5 GB for the OS and other stuff. 
-  // It would be better to find free memory (how?) but in practice 
-  // the number of cores rather than free memory is almost certainly 
-  // the limit for Macs which have  standardized hardware (whereas 
-  // say a 32 core Linux server is hardly unusual).
-  FILE * fifo = popen("sysctl -n hw.memsize", "r");
-  fscanf(fifo, "%lld", &kilobytesFree);
-  fclose(fifo);
-
-  kilobytesFree /= 1024;
   if (kilobytesFree > 500000)
   {
     kilobytesFree -= 500000;
   }
 
-  ncores = sysconf(_SC_NPROCESSORS_ONLN);
+  ncores = static_cast<int>(sysconf(_SC_NPROCESSORS_ONLN));
   return;
 #endif
 
