@@ -28,6 +28,7 @@ public actor DoubleDummySolver {
     private func ensureInitialised() {
         if !isInitialised {
             FileManager.default.changeCurrentDirectoryPath(NSTemporaryDirectory())
+            SetMaxThreads(max(maxThreads, 1))
             SetResources(max(maxMemoryMB, 160), max(maxThreads, 1))
             isInitialised = true
         }
