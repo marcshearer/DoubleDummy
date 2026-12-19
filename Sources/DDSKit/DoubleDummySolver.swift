@@ -16,8 +16,8 @@ public actor DoubleDummySolver {
     private var isInitialised = false
     private var isBusy = false
     
-    private let maxMemoryMB: Int32
-    private let maxThreads: Int32
+    private var maxMemoryMB: Int32
+    private var maxThreads: Int32
 
     /// Initialises the solver with safe defaults for iOS and Mac Catalyst (160 MB RAM, 2 threads).
     public init(maxMemoryMB: Int32 = 160, maxThreads: Int32 = 2) {
@@ -29,6 +29,14 @@ public actor DoubleDummySolver {
         if !isInitialised {
             SetResources(max(maxMemoryMB, 160), max(maxThreads, 1))
             isInitialised = true
+        }
+    }
+    
+    public func configure(maxMemoryMB: Int32, maxThreads: Int32) {
+        // Only applies if called before module becomes initialised
+        if !isInitialised {
+            self.maxMemoryMB = max(maxMemoryMB, 32)
+            self.maxThreads = max(maxThreads, 1)
         }
     }
 
