@@ -14,6 +14,7 @@ import CDDS
 public actor DoubleDummySolver {
     public static let shared = DoubleDummySolver()
     private var isInitialised = false
+    private var isBusy = false
     
     private let maxMemoryMB: Int32
     private let maxThreads: Int32
@@ -33,71 +34,83 @@ public actor DoubleDummySolver {
 
     // MARK: - Double Dummy Table (CalcDDtablePBN)
     
-    public func solveTable(pbnDeal: String) throws -> DDSTable {
+    public func solveTable(pbnDeal: String) async throws -> DDSTable {
         ensureInitialised()
-
-        var tableDeal = ddTableDealPBN()
-        var results = ddTableResults()
-        writePBN(pbnDeal, into: &tableDeal.cards)
-
-        let status = CalcDDtablePBN(tableDeal, &results)
-        guard status == RETURN_NO_FAULT else {
-            throw DDSError.solverFailed(code: status)
-        }
-
-        let grid: [[Int]] = withUnsafeBytes(of: results.resTable) { rawBuffer in
-            let ints = rawBuffer.bindMemory(to: Int32.self)
-            return (0..<5).map { strain in
-                (0..<4).map { seat in
-                    Int(ints[strain * 4 + seat])
+        
+        if isBusy {
+            throw DDSError.solverBusy
+        } else {
+            isBusy = true
+            defer { isBusy = false }
+            
+            return try await runOnLargeStack { [self] in
+                var tableDeal = ddTableDealPBN()
+                var results = ddTableResults()
+                writePBN(pbnDeal, into: &tableDeal.cards)
+                
+                let status = CalcDDtablePBN(tableDeal, &results)
+                guard status == RETURN_NO_FAULT else {
+                    throw DDSError.solverFailed(code: status)
                 }
+                
+                let grid: [[Int]] = withUnsafeBytes(of: results.resTable) { rawBuffer in
+                    let ints = rawBuffer.bindMemory(to: Int32.self)
+                    return (0..<5).map { strain in
+                        (0..<4).map { seat in
+                            Int(ints[strain * 4 + seat])
+                        }
+                    }
+                }
+                
+                return DDSTable(tricks: grid)
             }
         }
-
-        return DDSTable(tricks: grid)
     }
 
     // MARK: - On-Demand Par Calculation (Par)
     /// Computes Par from an already-solved DoubleDummyTable without re-solving the deal.
     ///
-    public func calculatePar(
-        from table: DDSTable,
-        vulnerability: DDSVulnerability
-    ) throws -> ParResult {
+    public func calculatePar(from table: DDSTable, vulnerability: DDSVulnerability) async throws -> ParResult {
         ensureInitialised()
 
-        var cTable = ddTableResults()
-        withUnsafeMutableBytes(of: &cTable.resTable) { rawBuffer in
-            let ints = rawBuffer.bindMemory(to: Int32.self)
-            for strain in 0..<5 {
-                for seat in 0..<4 {
-                    ints[strain * 4 + seat] = Int32(table.tricks[strain][seat])
+        if isBusy {
+            throw DDSError.solverBusy
+        } else {
+            isBusy = true
+            defer { isBusy = false }
+            
+            return try await runOnLargeStack { [self] in
+                var cTable = ddTableResults()
+                withUnsafeMutableBytes(of: &cTable.resTable) { rawBuffer in
+                    let ints = rawBuffer.bindMemory(to: Int32.self)
+                    for strain in 0..<5 {
+                        for seat in 0..<4 {
+                            ints[strain * 4 + seat] = Int32(table.tricks[strain][seat])
+                        }
+                    }
                 }
+                
+                var cPar = parResults()
+                let status = Par(&cTable, &cPar, vulnerability.rawValue)
+                guard status == RETURN_NO_FAULT else {
+                    throw DDSError.solverFailed(code: status)
+                }
+                
+                return ParResult(
+                    scoreNS: extractCString(from: cPar.parScore, offset: 0, stride: 16),
+                    scoreEW: extractCString(from: cPar.parScore, offset: 1, stride: 16),
+                    contractsNS: extractCString(from: cPar.parContractsString, offset: 0, stride: 128),
+                    contractsEW: extractCString(from: cPar.parContractsString, offset: 1, stride: 128)
+                )
             }
         }
-
-        var cPar = parResults()
-        let status = Par(&cTable, &cPar, vulnerability.rawValue)
-        guard status == RETURN_NO_FAULT else {
-            throw DDSError.solverFailed(code: status)
-        }
-
-        return ParResult(
-            scoreNS: extractCString(from: cPar.parScore, offset: 0, stride: 16),
-            scoreEW: extractCString(from: cPar.parScore, offset: 1, stride: 16),
-            contractsNS: extractCString(from: cPar.parContractsString, offset: 0, stride: 128),
-            contractsEW: extractCString(from: cPar.parContractsString, offset: 1, stride: 128)
-        )
     }
 
     /// Solves the 20-contract table and computes Par in one call.
     ///
-    public func solveAndCalculatePar(
-        pbnDeal: String,
-        vulnerability: DDSVulnerability
-    ) throws -> (table: DDSTable, par: ParResult) {
-        let table = try solveTable(pbnDeal: pbnDeal)
-        let par = try calculatePar(from: table, vulnerability: vulnerability)
+    public func solveAndCalculatePar (pbnDeal: String, vulnerability: DDSVulnerability) async throws -> (table: DDSTable, par: ParResult) {
+        let table = try await solveTable(pbnDeal: pbnDeal)
+        let par = try await calculatePar(from: table, vulnerability: vulnerability)
         return (table, par)
     }
 
@@ -165,8 +178,28 @@ public actor DoubleDummySolver {
         }
     }
 
+    // MARK: - Wrapper function to execute on a large stack nonisolated
+    
+    nonisolated func runOnLargeStack<T: Sendable>(
+        _ work: @escaping @Sendable () throws -> T
+    ) async throws -> T {
+        try await withCheckedThrowingContinuation { continuation in
+            let thread = Thread {
+                do {
+                    let result = try work()
+                    continuation.resume(returning: result)
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+            thread.stackSize = 8 * 1024 * 1024
+            thread.qualityOfService = .userInitiated
+            thread.start()
+        }
+    }
+    
     // MARK: - C Interop Helpers
-    private func writePBN<T>(_ string: String, into field: inout T) {
+    nonisolated private func writePBN<T>(_ string: String, into field: inout T) {
         let utf8Bytes = Array(string.utf8.prefix(79))
         withUnsafeMutableBytes(of: &field) { rawBuffer in
             rawBuffer.initializeMemory(as: UInt8.self, repeating: 0)
@@ -176,7 +209,7 @@ public actor DoubleDummySolver {
         }
     }
 
-    private func extractCString<T>(from field: T, offset: Int, stride: Int) -> String {
+    nonisolated private func extractCString<T>(from field: T, offset: Int, stride: Int) -> String {
         withUnsafeBytes(of: field) { rawBuffer in
             let base = rawBuffer.baseAddress!.assumingMemoryBound(to: CChar.self)
             return String(cString: base.advanced(by: offset * stride))

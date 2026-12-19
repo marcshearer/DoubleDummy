@@ -77,4 +77,5 @@ public struct DDSTable: Sendable {
 public enum DDSError: Error, Sendable {
     case solverFailed(code: Int32)
     case invalidTrickCount
+    case solverBusy
 }
